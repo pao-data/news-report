@@ -1,14 +1,15 @@
-import logging
-import re
-from datetime import datetime, timedelta, timezone
-from urllib.parse import quote, urlparse
-
 import feedparser
-import random
-import requests
+import logging
 import time
-from models.article import Article
+import random
+import re
+import requests
+
 from core.extraction import decode_google_url
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+from models.article import Article
+from urllib.parse import quote, urlparse
 
 logger = logging.getLogger(__name__)
 
