@@ -45,9 +45,9 @@ def get_response_with_retry(url, max_retries=3):
         rand_int = random.randint(1,10000)
         response = requests.get(url, headers={'User-agent':f'PAO Bot {rand_int}'}, timeout=10) 
 
-        if response.raise_for_status() is None:
+        if response.status_code == 200: # No error
             return response.content
-            
+        logger.info(response.raise_for_status())
         logger.info(f"Retrying request, attempt {attempt}")
         if attempt == max_retries:
             return None
