@@ -4,12 +4,60 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlparse
 
 import feedparser
+import random
 import requests
+import time
 from models.article import Article
 from core.extraction import decode_google_url
 
 logger = logging.getLogger(__name__)
 
+def retry_after_seconds(value):
+    if value is None:
+        return None
+
+    # Retry-After can be a number of seconds, such as "60".
+    value = value.strip()
+    if value.isascii() and value.isdecimal():
+        print(f"Google requested to retry-after {value} seconds")
+        if int(value) <= 300: # 300 seconds = 5 min
+            return int(value)
+        else:
+            return 300
+
+    # It can also be an HTTP date.
+    try:
+        retry_at = parsedate_to_datetime(value)
+        if retry_at.tzinfo is None:
+            retry_at = retry_at.replace(tzinfo=timezone.utc)
+            calc_seconds = (retry_at - datetime.now(timezone.utc)).total_seconds()
+        print(f"Google requested to retry-after {calc_seconds} seconds (via HTTP date)")
+        if calc_seconds <= 300:
+            return max(0, calc_seconds)
+        else:
+            return 300
+    except:
+        return 150 # 2.5 minutes
+
+def get_response_with_retry(url, max_retries=3):
+    for attempt in range(max_retries + 1):
+        rand_int = random.randint(1,10000)
+        response = requests.get(url, headers={'User-agent':f'PAO Bot {rand_int}'}, timeout=10) 
+
+        if response.raise_for_status() is None:
+            return response.content
+
+        if attempt == max_retries:
+            return None
+        try:
+            retry_after_header = response.headers.get("retry-after")
+            delay = retry_after_seconds(retry_after_header)
+            if delay is None:
+                delay = min(2 ** attempt, 60)
+            time.sleep(delay)
+        except:
+            delay = min(2 ** attempt, 60)
+            time.sleep(delay)
 
 def create_search_url(user_query: str):
     normalized = re.sub(r"\s+", " ", user_query).strip()
@@ -22,8 +70,27 @@ def create_search_url(user_query: str):
 def get_articles_from_rss(query: str, limit: int | None = None) -> list[Article]:
     """Get articles from Google RSS for the given search query within the past 24 hours."""
     rss_url = create_search_url(query)
-    response = requests.get(rss_url, timeout=10)
-    response.raise_for_status()
+
+                            
+    # If an error occured with the request, attempt to sleep or exponential back-off
+    print("RAISE FOR STATUS:", response.raise_for_status())
+    if response.raise_for_status():
+        try:
+            retry_after = response.headers.get("retry-after") # number of seconds server requested us to wait
+            time.sleep(retry_after)
+
+            # Retry request
+            rand_int = random.randint(1,10000)
+            response = requests.get(rss_url, headers={'User-agent':f'PAO Bot {rand_int}'}, timeout=10)
+        except:
+           try:
+               # exponential back off
+            except:
+                # If no mitigation was successful, return empty list and move on to next query
+                return []
+
+    
+    
     feed = feedparser.parse(response.content)
 
     logger.info(f"Feed status: {feed.get('status')}")
