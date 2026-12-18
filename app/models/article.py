@@ -93,11 +93,26 @@ class Article:
         if metadata:
             metadata_json = json.loads(metadata)
             metadata_json_precision = json.loads(metadata_precision)
-            title = metadata_json['title']
-            source = metadata_json['source-hostname']
-            author = metadata_json['author']
-            published = datetime.strptime(metadata_json['date'],'%Y-%m-%d')
-            full_text = metadata_json['raw_text']
+            try:
+                title = metadata_json['title']
+            except:
+                title = "Title Not Found"
+            try:
+                source = metadata_json['source-hostname']
+            except:
+                source = "Source Not Found"
+            try:
+                author = metadata_json['author']
+            except:
+                author = "Author Not Found"
+            try:
+                published = datetime.strptime(metadata_json['date'],'%Y-%m-%d')
+            except:
+                published = "2026-01-01"
+            try:
+                full_text = metadata_json['raw_text']
+            except:
+                full_text = "Text Not Found"
             full_text_precision = metadata_json_precision['raw_text']
 
         return cls(
