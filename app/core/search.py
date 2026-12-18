@@ -47,7 +47,7 @@ def get_response_with_retry(url, max_retries=3):
 
         if response.status_code == 200: # No error
             return response.content
-        logger.info(response.raise_for_status())
+        logger.info(f"Requests Error -> {response.status_code} {response.reason}")
         logger.info(f"Retrying request, attempt {attempt}")
         if attempt == max_retries:
             return None
