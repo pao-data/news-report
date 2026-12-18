@@ -20,7 +20,7 @@ def retry_after_seconds(value):
     # Retry-After can be a number of seconds, such as "60".
     value = value.strip()
     if value.isascii() and value.isdecimal():
-        print(f"Google requested to retry-after {value} seconds")
+        logger.info(f"Google requested to retry-after {value} seconds")
         if int(value) <= 300: # 300 seconds = 5 min
             return int(value)
         else:
@@ -32,7 +32,7 @@ def retry_after_seconds(value):
         if retry_at.tzinfo is None:
             retry_at = retry_at.replace(tzinfo=timezone.utc)
             calc_seconds = (retry_at - datetime.now(timezone.utc)).total_seconds()
-        print(f"Google requested to retry-after {calc_seconds} seconds (via HTTP date)")
+        logger.info(f"Google requested to retry-after {calc_seconds} seconds (via HTTP date)")
         if calc_seconds <= 300:
             return max(0, calc_seconds)
         else:
@@ -47,7 +47,8 @@ def get_response_with_retry(url, max_retries=3):
 
         if response.raise_for_status() is None:
             return response.content
-
+            
+        logger.info(f"Retrying request, attempt {attempt}")
         if attempt == max_retries:
             return None
         try:
