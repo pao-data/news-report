@@ -14,31 +14,32 @@ from urllib.parse import quote, urlparse
 logger = logging.getLogger(__name__)
 
 def retry_after_seconds(value):
-    if value is None:
-        return None
-
-    # Retry-After can be a number of seconds, such as "60".
-    value = value.strip()
-    if value.isascii() and value.isdecimal():
-        logger.info(f"Google requested to retry-after {value} seconds")
-        if int(value) <= 300: # 300 seconds = 5 min
-            return int(value)
-        else:
-            return 300
-
-    # It can also be an HTTP date.
     try:
-        retry_at = parsedate_to_datetime(value)
-        if retry_at.tzinfo is None:
-            retry_at = retry_at.replace(tzinfo=timezone.utc)
-            calc_seconds = (retry_at - datetime.now(timezone.utc)).total_seconds()
-        logger.info(f"Google requested to retry-after {calc_seconds} seconds (via HTTP date)")
-        if calc_seconds <= 300:
-            return max(0, calc_seconds)
-        else:
-            return 300
+        # Retry-After can be a number of seconds, such as "60".
+        value = value.strip()
+        if value.isascii() and value.isdecimal():
+            logger.info(f"Google requested to retry-after {value} seconds")
+            if int(value) <= 150:
+                return int(value)
+            else:
+                logger.info("Retrying after 150 seconds instead.")
+                return 150
     except:
-        return 150 # 2.5 minutes
+        # It can also be an HTTP date.
+        try:
+            retry_at = parsedate_to_datetime(value)
+            if retry_at.tzinfo is None:
+                retry_at = retry_at.replace(tzinfo=timezone.utc)
+                calc_seconds = (retry_at - datetime.now(timezone.utc)).total_seconds()
+            logger.info(f"Google requested to retry-after {calc_seconds} seconds (via HTTP date)")
+            if calc_seconds <= 150:
+                return max(0, calc_seconds)
+            else:
+                logger.info("Retrying after 150 seconds instead.")
+                return 150
+        except:
+            logger.info("Retrying after 150 seconds.")
+            return 150 
 
 def get_response_with_retry(url, max_retries=3):
     for attempt in range(max_retries + 1):
