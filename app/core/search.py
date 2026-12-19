@@ -1,15 +1,66 @@
-import logging
-import re
-from datetime import datetime, timedelta, timezone
-from urllib.parse import quote, urlparse
-
 import feedparser
+import logging
+import time
+import random
+import re
 import requests
-from models.article import Article
+
 from core.extraction import decode_google_url
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+from models.article import Article
+from urllib.parse import quote, urlparse
 
 logger = logging.getLogger(__name__)
 
+def retry_after_seconds(value):
+    try:
+        # Retry-After can be a number of seconds, such as "60".
+        value = value.strip()
+        if value.isascii() and value.isdecimal():
+            logger.info(f"Google requested to retry-after {value} seconds")
+            if int(value) <= 150:
+                return int(value)
+            else:
+                logger.info("Retrying after 150 seconds instead.")
+                return 150
+    except:
+        # It can also be an HTTP date.
+        try:
+            retry_at = parsedate_to_datetime(value)
+            if retry_at.tzinfo is None:
+                retry_at = retry_at.replace(tzinfo=timezone.utc)
+                calc_seconds = (retry_at - datetime.now(timezone.utc)).total_seconds()
+            logger.info(f"Google requested to retry-after {calc_seconds} seconds (via HTTP date)")
+            if calc_seconds <= 150:
+                return max(0, calc_seconds)
+            else:
+                logger.info("Retrying after 150 seconds instead.")
+                return 150
+        except:
+            logger.info("Retrying after 150 seconds.")
+            return 150 
+
+def get_response_with_retry(url, max_retries=3):
+    for attempt in range(max_retries + 1):
+        rand_int = random.randint(1,10000)
+        response = requests.get(url, headers={'User-agent':f'PAO Bot {rand_int}'}, timeout=10) 
+
+        if response.status_code == 200: # No error
+            return response.content
+        logger.info(f"Requests Error -> {response.status_code} {response.reason}")
+        logger.info(f"Retrying request, attempt {attempt}")
+        if attempt == max_retries:
+            return None
+        try:
+            retry_after_header = response.headers.get("retry-after")
+            delay = retry_after_seconds(retry_after_header)
+            if delay is None:
+                delay = min(2 ** attempt, 60)
+            time.sleep(delay)
+        except:
+            delay = min(2 ** attempt, 60)
+            time.sleep(delay)
 
 def create_search_url(user_query: str):
     normalized = re.sub(r"\s+", " ", user_query).strip()
@@ -22,9 +73,13 @@ def create_search_url(user_query: str):
 def get_articles_from_rss(query: str, limit: int | None = None) -> list[Article]:
     """Get articles from Google RSS for the given search query within the past 24 hours."""
     rss_url = create_search_url(query)
-    response = requests.get(rss_url, timeout=10)
-    response.raise_for_status()
-    feed = feedparser.parse(response.content)
+   
+    # If an error occured with the request, attempt to retry with delay
+    response = get_response_with_retry(rss_url, max_retries=3)
+    if response is None:
+        return []
+    
+    feed = feedparser.parse(response)
 
     logger.info(f"Feed status: {feed.get('status')}")
     logger.debug(f"Feed: {feed}")
